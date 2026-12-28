@@ -1,0 +1,292 @@
+// Sint.java
+// Interpreter for language S
+import java.util.Scanner;
+
+
+public class Sint {
+    static Scanner sc = new Scanner(System.in);
+    static State state = new State();
+
+    State Eval(Command c, State state) {
+        if (c instanceof Decl) {
+            Decls decls = new Decls();
+            decls.add((Decl) c);
+            return allocate(decls, state);
+        }
+        if (c instanceof Stmt)
+            return Eval((Stmt) c, state);
+
+        throw new IllegalArgumentException("no command");
+    }
+
+    State Eval(Stmt s, State state) {
+        if (s instanceof Empty)
+            return Eval((Empty)s, state);
+        if (s instanceof Assignment)
+            return Eval((Assignment)s, state);
+        if (s instanceof If)
+            return Eval((If)s, state);
+        if (s instanceof While)
+            return Eval((While)s, state);
+        if (s instanceof Stmts)
+            return Eval((Stmts)s, state);
+        if (s instanceof Let)
+            return Eval((Let)s, state);
+        if (s instanceof Read)
+            return Eval((Read)s, state);
+        if (s instanceof Print)
+            return Eval((Print)s, state);
+        throw new IllegalArgumentException("no statement");
+    }
+
+    // call without return value
+    State Eval(Call c, State state) {
+        //
+        // Lab 6: 반환값이 없는 함수 호출을 구현한다.
+        //
+        return state;
+    }
+
+    // value-returning call
+    Value V (Call c, State state) {
+        Value v = state.get(c.fid);             // find the function
+        Function f = v.funValue();
+        State s = newFrame(state, c, f);        // create a new frame on the stack
+        s = Eval(f.stmt, s);                    // interpret the body
+        v = s.get(new Identifier("return"));    // get the return value
+        s = deleteFrame(s, c, f);               // delete the frame
+        return v;
+    }
+
+    State Eval(Return r, State state) {
+        Value v = V(r.expr, state);
+        return state.set(new Identifier("return"), v);
+    }
+
+    State newFrame (State state, Call c, Function f) {
+        //
+        // Lab 6: (1) 인자 값들을 계산한다.
+        //        (2) 형식 매개변수들을 위한 엔트리를 추가하고 인자 값을 전달한다.
+        //
+        state.push(new Identifier("return"), null); // entry for the return value
+        return state;
+    }
+
+    State deleteFrame (State state, Call c, Function f) {
+        state.pop();                            // pop the return value
+        //
+        // Lab 6: 매개변수 엔트리들을 제거한다.
+        //
+        return state;
+    }
+
+    State Eval(Raise r, State state) {
+        //
+        // Lab 7: SException을 던진다.
+        //
+        return state;
+    }
+
+    State Eval(Try t, State state) {
+        //
+        // Lab 7: stmt1을 실행하다가 SException이 발생하면
+        //        (1) 상태를 try 시작 시점의 높이로 되돌리고
+        //        (2) 예외 이름이 같으면 stmt2를 실행, 다르면 다시 던진다.
+        //
+        return Eval(t.stmt1, state);
+    }
+
+    State Eval(Empty s, State state) {
+        return state;
+    }
+
+    State Eval(Assignment a, State state) {
+        // Lab 4: 배열 요소에 대입 id[<expr>] = <expr>;
+        Value v = V(a.expr, state);
+        return state.set(a.id, v);
+    }
+
+    State Eval(Read r, State state) {
+        Value old = state.get(r.id);
+        if (old == null)
+            throw new IllegalArgumentException("undefined variable in read: " + r.id);
+        if (old.type == Type.INT)
+            state.set(r.id, new Value(sc.nextInt()));
+        else if (old.type == Type.BOOL)
+            state.set(r.id, new Value(sc.nextBoolean()));
+        else if (old.type == Type.STRING)
+            state.set(r.id, new Value(sc.next()));
+        return state;
+    }
+
+    State Eval(Print p, State state) {
+        System.out.println(V(p.expr, state));
+        return state;
+    }
+
+    State Eval(Stmts ss, State state) {
+        for (Stmt s : ss.stmts) {
+            state = Eval(s, state);
+            if (s instanceof Return)
+                return state;
+        }
+        return state;
+    }
+
+    State Eval(If c, State state) {
+        if (V(c.expr, state).boolValue( ))
+            return Eval(c.stmt1, state);
+        else
+            return Eval(c.stmt2, state);
+    }
+
+    State Eval(While l, State state) {
+        while (V(l.expr, state).boolValue( ))
+            state = Eval(l.stmt, state);
+        return state;
+    }
+
+    State Eval(Let l, State state) {
+        State s = allocate(l.decls, state);
+        // Lab 6 (선택): 지역 함수(l.funs)들을 상태에 추가한다.
+        s = Eval(l.stmts, s);
+        // Lab 6 (선택): 지역 함수 엔트리들을 제거한다.
+        return free(l.decls, s);
+    }
+
+    State allocate (Decls ds, State state) {
+        //
+        // Lab 3: 선언된 변수들(ds)을 위한 엔트리들을 상태에 추가한다.
+        //
+        return state;
+    }
+
+    State free (Decls ds, State state) {
+        //
+        // Lab 3: 선언된 변수들(ds)의 엔트리들을 상태에서 제거한다.
+        //
+        return state;
+    }
+
+    Value binaryOperation(Operator op, Value v1, Value v2) {
+        check(!v1.undef && !v2.undef, "reference to undef value");
+        switch (op.val) {
+        case "+":
+            return new Value(v1.intValue() + v2.intValue());
+        case "-":
+            return new Value(v1.intValue() - v2.intValue());
+        case "*":
+            return new Value(v1.intValue() * v2.intValue());
+        case "/":
+            return new Value(v1.intValue() / v2.intValue());
+        //
+        // Lab 3: 관계 연산(정수, 스트링)과 논리 연산(&, |)
+        //
+        default:
+            throw new IllegalArgumentException("no operation: " + op.val);
+        }
+    }
+
+
+    Value unaryOperation(Operator op, Value v) {
+        check( !v.undef, "reference to undef value");
+        switch (op.val) {
+        case "!":
+            return new Value(!v.boolValue( ));
+        case "-":
+            return new Value(-v.intValue( ));
+        default:
+            throw new IllegalArgumentException("no operation: " + op.val);
+        }
+    }
+
+    static void check(boolean test, String msg) {
+        if (test) return;
+        System.err.println(msg);
+    }
+
+    Value V(Expr e, State state) {
+        if (e instanceof Value)
+            return (Value) e;
+
+        if (e instanceof Identifier) {
+            Identifier v = (Identifier) e;
+            Value val = state.get(v);
+            if (val == null)
+                throw new IllegalArgumentException("undefined variable: " + v);
+            return val;
+        }
+
+        // Lab 4: 배열 요소 id[<expr>]의 값
+
+        if (e instanceof Binary) {
+            Binary b = (Binary) e;
+            Value v1 = V(b.expr1, state);
+            Value v2 = V(b.expr2, state);
+            return binaryOperation (b.op, v1, v2);
+        }
+
+        if (e instanceof Unary) {
+            Unary u = (Unary) e;
+            Value v = V(u.expr, state);
+            return unaryOperation(u.op, v);
+        }
+
+        throw new IllegalArgumentException("no operation");
+    }
+
+    // type check a command before interpreting it
+    static Type typeCheck(Command command) {
+        return Type.VOID;    // 타입 검사기는 Lab 5에서 추가한다.
+    }
+
+    // parse, type check and interpret commands
+    static void run(Parser parser, Sint sint, boolean interactive) {
+        Command command = null;
+        do {
+            if (parser.token == Token.EOF) {
+                if (!interactive) break;
+                parser.token = parser.lexer.getToken();
+            }
+
+            try {
+                command = parser.command();
+                if (command == null) {
+                    if (interactive) { System.out.print(">> "); continue; }
+                    break;
+                }
+                command.type = typeCheck(command);
+            } catch (Exception e) {
+                System.err.println(e);
+                if (interactive) System.out.print(">> ");
+                continue;
+            }
+
+            if (command.type != Type.ERROR) {
+                int top = state.size();
+                try {
+                    state = sint.Eval(command, state);
+                } catch (Exception e) {
+                    System.err.println(e);
+                    while (state.size() > top)  // restore the state
+                        state.pop();
+                }
+            }
+            if (interactive) System.out.print(">> ");
+        } while (true);
+    }
+
+    public static void main(String args[]) {
+        Sint sint = new Sint();
+        if (args.length == 0) {
+            Lexer.interactive = true;
+            System.out.println("Language S Interpreter 2026");
+            System.out.print(">> ");
+            run(new Parser(new Lexer()), sint, true);
+        }
+        else {
+            System.out.println("Begin interpreting... " + args[0]);
+            run(new Parser(new Lexer(args[0])), sint, false);
+        }
+    }
+}
