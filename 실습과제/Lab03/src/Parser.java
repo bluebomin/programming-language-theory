@@ -63,7 +63,13 @@ public class Parser {
             match(Token.ASSIGN);
             Expr e = expr();
             d = new Decl(id, t, e);
-        // Lab 4: } else if (token == Token.LBRACKET) { ... 배열 선언 <type> id[n];
+        } else if (token == Token.LBRACKET) {
+            match(Token.LBRACKET);
+            int size = Integer.parseInt(match(Token.NUMBER));
+            match(Token.RBRACKET);
+            if (size == 0)
+                throw new IllegalArgumentException("array size must be positive: " + id);
+            d = new Decl(id, t, size);
         } else
             d = new Decl(id, t);
 
@@ -212,11 +218,18 @@ public class Parser {
     //               | id(<args>);             (call)
         Identifier id = new Identifier(match(Token.ID));
         // Lab 6: if (token == Token.LPAREN) return call(id);
-        // Lab 4: 배열 요소 대입 id[<expr>] = <expr>;
+        Array element = token == Token.LBRACKET ? arrayElement(id) : null;
         match(Token.ASSIGN);
         Expr e = expr();
         match(Token.SEMICOLON);
-        return new Assignment(id, e);
+        return element == null ? new Assignment(id, e) : new Assignment(element, e);
+    }
+
+    private Array arrayElement(Identifier id) {
+        match(Token.LBRACKET);
+        Expr index = expr();
+        match(Token.RBRACKET);
+        return new Array(id, index);
     }
 
     private Call call(Identifier id) {
@@ -372,8 +385,7 @@ public class Parser {
         switch (token) {
         case ID:
             Identifier v = new Identifier(match(Token.ID));
-            e = v;
-            // Lab 4: 배열 요소 id[<expr>]
+            e = token == Token.LBRACKET ? arrayElement(v) : v;
             break;
         case NUMBER: case STRLITERAL:
             e = literal();

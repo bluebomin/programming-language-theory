@@ -101,9 +101,14 @@ public class Sint {
     }
 
     State Eval(Assignment a, State state) {
-        // Lab 4: 배열 요소에 대입 id[<expr>] = <expr>;
         Value v = V(a.expr, state);
-        return state.set(a.id, v);
+        if (a.ar == null)
+            return state.set(a.id, v);
+
+        Value[] elements = V(a.ar.id, state).arrValue();
+        int index = V(a.ar.expr, state).intValue();
+        elements[index] = v;
+        return state;
     }
 
     State Eval(Read r, State state) {
@@ -156,7 +161,15 @@ public class Sint {
 
     State allocate (Decls ds, State state) {
         for (Decl decl : ds) {
-            Value initial = decl.expr == null ? new Value(decl.type) : V(decl.expr, state);
+            Value initial;
+            if (decl.arraysize > 0) {
+                Value[] elements = new Value[decl.arraysize];
+                for (int i = 0; i < elements.length; i++)
+                    elements[i] = new Value(decl.type);
+                initial = new Value(elements);
+            } else {
+                initial = decl.expr == null ? new Value(decl.type) : V(decl.expr, state);
+            }
             state.push(decl.id, initial);
         }
         return state;
@@ -238,7 +251,12 @@ public class Sint {
             return val;
         }
 
-        // Lab 4: 배열 요소 id[<expr>]의 값
+        if (e instanceof Array) {
+            Array a = (Array) e;
+            Value[] elements = V(a.id, state).arrValue();
+            int index = V(a.expr, state).intValue();
+            return elements[index];
+        }
 
         if (e instanceof Binary) {
             Binary b = (Binary) e;
@@ -258,7 +276,7 @@ public class Sint {
 
     // type check a command before interpreting it
     static Type typeCheck(Command command) {
-        return Type.VOID;    // 타입 검사기는 Lab 5에서 추가한다.
+        return TypeChecker.Check(command);
     }
 
     // parse, type check and interpret commands
@@ -292,6 +310,8 @@ public class Sint {
                     System.err.println(e);
                     while (state.size() > top)  // restore the state
                         state.pop();
+                    if (command instanceof Decl)
+                        TypeChecker.tenv.pop();
                 }
             }
             if (interactive) System.out.print(">> ");
