@@ -155,17 +155,25 @@ public class Sint {
     }
 
     State allocate (Decls ds, State state) {
-        //
-        // Lab 3: 선언된 변수들(ds)을 위한 엔트리들을 상태에 추가한다.
-        //
+        for (Decl decl : ds) {
+            Value initial = decl.expr == null ? new Value(decl.type) : V(decl.expr, state);
+            state.push(decl.id, initial);
+        }
         return state;
     }
 
     State free (Decls ds, State state) {
-        //
-        // Lab 3: 선언된 변수들(ds)의 엔트리들을 상태에서 제거한다.
-        //
+        for (int i = 0; i < ds.size(); i++)
+            state.pop();
         return state;
+    }
+
+    private int compare(Value v1, Value v2) {
+        if (v1.type == Type.INT && v2.type == Type.INT)
+            return Integer.compare(v1.intValue(), v2.intValue());
+        if (v1.type == Type.STRING && v2.type == Type.STRING)
+            return v1.stringValue().compareTo(v2.stringValue());
+        throw new IllegalArgumentException("expected two integers or two strings");
     }
 
     Value binaryOperation(Operator op, Value v1, Value v2) {
@@ -179,9 +187,22 @@ public class Sint {
             return new Value(v1.intValue() * v2.intValue());
         case "/":
             return new Value(v1.intValue() / v2.intValue());
-        //
-        // Lab 3: 관계 연산(정수, 스트링)과 논리 연산(&, |)
-        //
+        case "==":
+            return new Value(v1.value().equals(v2.value()));
+        case "!=":
+            return new Value(!v1.value().equals(v2.value()));
+        case "<":
+            return new Value(compare(v1, v2) < 0);
+        case "<=":
+            return new Value(compare(v1, v2) <= 0);
+        case ">":
+            return new Value(compare(v1, v2) > 0);
+        case ">=":
+            return new Value(compare(v1, v2) >= 0);
+        case "&":
+            return new Value(v1.boolValue() & v2.boolValue());
+        case "|":
+            return new Value(v1.boolValue() | v2.boolValue());
         default:
             throw new IllegalArgumentException("no operation: " + op.val);
         }
@@ -249,20 +270,21 @@ public class Sint {
                 parser.token = parser.lexer.getToken();
             }
 
+            Type checkedType;
             try {
                 command = parser.command();
                 if (command == null) {
                     if (interactive) { System.out.print(">> "); continue; }
                     break;
                 }
-                command.type = typeCheck(command);
+                checkedType = typeCheck(command);
             } catch (Exception e) {
                 System.err.println(e);
                 if (interactive) System.out.print(">> ");
                 continue;
             }
 
-            if (command.type != Type.ERROR) {
+            if (checkedType != Type.ERROR) {
                 int top = state.size();
                 try {
                     state = sint.Eval(command, state);

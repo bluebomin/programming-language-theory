@@ -158,7 +158,10 @@ public class Parser {
             s = readStmt(); return s;
         case PRINT:  // print statement
             s = printStmt(); return s;
-        // Lab 3: do-while 문, for 문
+        case DO:
+            return doWhileStmt();
+        case FOR:
+            return forStmt();
         // Lab 7: raise 문, try 문
         default:
             error("Illegal stmt"); return null;
@@ -253,20 +256,40 @@ public class Parser {
 
     private Stmts doWhileStmt () {
     // <doWhileStmt> -> do <stmt> while (<expr>);
-        //
-        // Lab 3: do-while 문을 { <stmt> while (<expr>) <stmt> } 로 변환한다.
-        //
-        error("do-while 문 미구현 (Lab 3)");
-        return null;
+        match(Token.DO);
+        Stmt body = stmt();
+        match(Token.WHILE);
+        match(Token.LPAREN);
+        Expr condition = expr();
+        match(Token.RPAREN);
+        match(Token.SEMICOLON);
+
+        Stmts loop = new Stmts(body);
+        loop.stmts.add(new While(condition, body));
+        return loop;
     }
 
     private Let forStmt () {
     // <forStmt> -> for (<type> id = <expr>; <expr>; id = <expr>) <stmt>
-        //
-        // Lab 3: for 문을 let 블록과 while 문으로 변환한다.
-        //
-        error("for 문 미구현 (Lab 3)");
-        return null;
+        match(Token.FOR);
+        match(Token.LPAREN);
+        Type t = type();
+        String id = match(Token.ID);
+        match(Token.ASSIGN);
+        Decl init = new Decl(id, t, expr());
+        match(Token.SEMICOLON);
+
+        Expr condition = expr();
+        match(Token.SEMICOLON);
+        Identifier target = new Identifier(match(Token.ID));
+        match(Token.ASSIGN);
+        Assignment update = new Assignment(target, expr());
+        match(Token.RPAREN);
+
+        Stmts body = new Stmts(stmt());
+        body.stmts.add(update);
+        While loop = new While(condition, body);
+        return new Let(new Decls(init), new Stmts(loop));
     }
 
     private Raise raiseStmt() {
